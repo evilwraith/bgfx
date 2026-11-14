@@ -293,6 +293,7 @@ namespace bgfx
 		, backwardsCompatibility(false)
 		, warningsAreErrors(false)
 		, keepIntermediate(false)
+		, mediumpSamplers(false)
 		, uses16BitTypes(false)
 		, combinedSamplers(false)
 		, optimize(false)
@@ -1105,6 +1106,7 @@ namespace bgfx
 		{ '\0', "backwards-compatibility", 0, NULL,             "Enable backwards compatibility. (DirectX only)"                                  },
 		{ '\0', "keep-intermediate",       0, NULL,             "Keep intermediate compilation results. (DirectX only)"                           },
 		{ '\0', "combined-samplers",       0, NULL,             "Combine each texture with its sampler. (Vulkan only)"                            },
+		{ '\0', "mediump-samplers",        0, NULL,             "Declare samplers mediump instead of highp. (GLSL ES only)"                       },
 	};
 
 	void help(const char* _error = NULL)
@@ -2797,6 +2799,7 @@ namespace bgfx
 			options.warningsAreErrors      = cmdLine.hasArg('\0', "Werror");
 			options.keepIntermediate       = cmdLine.hasArg('\0', "keep-intermediate");
 			options.combinedSamplers       = cmdLine.hasArg('\0', "combined-samplers");
+			options.mediumpSamplers        = cmdLine.hasArg('\0', "mediump-samplers");
 
 			uint32_t optimization = 3;
 			if (cmdLine.hasArg(optimization, 'O') )
