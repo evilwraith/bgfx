@@ -2238,12 +2238,21 @@ namespace bgfx { namespace gl
 		_minFilter = s_textureFilterMin[min][_hasMips ? mip+1 : 0];
 	}
 
+	// FORK PATCH (4kp): whether the driver decodes ASTC HDR blocks (bgfx_gl_astc_hdr_supported below). They are
+	// uploaded through the same ASTC formats as LDR blocks, so bgfx has no format and no capability bit for them.
+	static bool s_astcHdrSupported = false;
+
 	void updateExtension(const bx::StringView& _name)
 	{
 		bx::StringView ext(_name);
 		if (0 == bx::strCmp(ext, "GL_", 3) ) // skip GL_
 		{
 			ext.set(ext.getPtr()+3, ext.getTerm() );
+		}
+
+		if (0 == bx::strCmp(ext, "KHR_texture_compression_astc_hdr") )
+		{
+			s_astcHdrSupported = true;
 		}
 
 		bool supported = false;
@@ -2508,6 +2517,7 @@ namespace bgfx { namespace gl
 
 			if constexpr (BX_ENABLED(BGFX_CONFIG_RENDERER_USE_EXTENSIONS) )
 			{
+				s_astcHdrSupported = false;
 				const char* extensions = (const char*)glGetString(GL_EXTENSIONS);
 				getGlError(); // ignore error if glGetString returns NULL.
 				if (NULL != extensions)
@@ -11856,6 +11866,11 @@ namespace bgfx { namespace gl
 
 	bool TimerQueryGL::s_timerQueryElapsed = false;
 
+	bool astcHdrSupported()
+	{
+		return s_astcHdrSupported;
+	}
+
 	void setProfilerIsolate(bool _isolate)
 	{
 		g_profilerIsolate = _isolate ? profilerIsolate : NULL;
@@ -11866,6 +11881,14 @@ namespace bgfx { namespace gl
 extern "C" void bgfx_set_profiler_isolate(bool _isolate)
 {
 	bgfx::gl::setProfilerIsolate(_isolate);
+}
+
+// FORK PATCH (4kp): true when the GL renderer is up on a driver with KHR_texture_compression_astc_hdr. An ASTC
+// texture may then be created from blocks encoded with an HDR profile (linear, never the sRGB variant): one byte
+// a texel for a float image, where the uncompressed fallbacks take four (RGB9E5, RG11B10F).
+extern "C" bool bgfx_gl_astc_hdr_supported()
+{
+	return bgfx::gl::astcHdrSupported();
 }
 
 #else
