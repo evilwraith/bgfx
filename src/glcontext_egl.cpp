@@ -5,6 +5,13 @@
 
 #include "bgfx_p.h"
 
+/* VPINBALL/4kp: BX_TRACE is compiled out of a release build, so a context that could not be made was only
+   visible as bgfx falling back to another renderer (Noop on a GLES-only build), with no reason anywhere.
+   The reason is always handed to the application's trace callback. */
+#include <errno.h>
+#define BGFX_EGL_INIT_ERROR(_format, ...) \
+	bgfx::trace(__FILE__, uint16_t(__LINE__), "BGFX EGL init error: " _format "\n", ##__VA_ARGS__)
+
 #if (BGFX_CONFIG_RENDERER_OPENGLES || BGFX_CONFIG_RENDERER_OPENGL)
 #	include "renderer_gl.h"
 
@@ -88,7 +95,7 @@ EGL_IMPORT
 
 		if (NULL == handle)
 		{
-			BX_TRACE("Init error: Failed to load %s.", eglDllName);
+			BGFX_EGL_INIT_ERROR("Failed to load %s.", eglDllName);
 			return NULL;
 		}
 
@@ -103,7 +110,7 @@ EGL_IMPORT
 
 		if (!imported)
 		{
-			BX_TRACE("Init error: Failed to import functions from %s.", eglDllName);
+			BGFX_EGL_INIT_ERROR("Failed to import functions from %s.", eglDllName);
 			eglClose(handle);
 			return NULL;
 		}
@@ -144,7 +151,7 @@ WL_EGL_IMPORT
 
 		if (NULL == handle)
 		{
-			BX_TRACE("Init error: Failed to load libwayland-egl.so.1.");
+			BGFX_EGL_INIT_ERROR("Failed to load libwayland-egl.so.1.");
 			return NULL;
 		}
 
@@ -388,14 +395,17 @@ WL_EGL_IMPORT
 				}
 			}
 #	endif // BX_PLATFORM_LINUX || BX_PLATFORM_BSD
+			int getDisplayErrno = 0;
 			if (EGL_NO_DISPLAY == m_display)
 			{
+				errno = 0;
 				m_display = eglGetDisplay(NULL == ndt ? EGL_DEFAULT_DISPLAY : ndt);
+				getDisplayErrno = errno; // the Mali blob answers EGL_NO_DISPLAY with EGL_SUCCESS when its mlock() of the pointer fails
 			}
 
 			if (EGL_NO_DISPLAY == m_display)
 			{
-				BX_TRACE("Init error: Failed to get display (error: 0x%x).", eglGetError() );
+				BGFX_EGL_INIT_ERROR("Failed to get display %p (error: 0x%x, errno %d).", (void*)ndt, eglGetError(), getDisplayErrno);
 				goto error;
 			}
 
@@ -405,7 +415,7 @@ WL_EGL_IMPORT
 
 			if (!success)
 			{
-				BX_TRACE("Init error: Failed to initialize display (error: 0x%x).", eglGetError() );
+				BGFX_EGL_INIT_ERROR("Failed to initialize display (error: 0x%x).", eglGetError() );
 				goto error;
 			}
 
@@ -414,7 +424,7 @@ WL_EGL_IMPORT
 			if (major < 1
 			||  minor < 3)
 			{
-				BX_TRACE("Init error: EGL %d.%d is not supported.", major, minor);
+				BGFX_EGL_INIT_ERROR("EGL %d.%d is not supported.", major, minor);
 				goto error;
 			}
 
@@ -441,7 +451,7 @@ WL_EGL_IMPORT
 
 				if (!ok)
 				{
-					BX_TRACE("Init error: Failed to bind OpenGL API (error: 0x%x).", eglGetError() );
+					BGFX_EGL_INIT_ERROR("Failed to bind OpenGL API (error: 0x%x).", eglGetError() );
 					goto error;
 				}
 			}
@@ -664,7 +674,7 @@ WL_EGL_IMPORT
 			if (!success
 			||  0 == numConfigs)
 			{
-				BX_TRACE("Init error: Failed to choose config (error: 0x%x).", eglGetError() );
+				BGFX_EGL_INIT_ERROR("Failed to choose config (error: 0x%x).", eglGetError() );
 				goto error;
 			}
 
@@ -755,7 +765,7 @@ WL_EGL_IMPORT
 
 			if (EGL_NO_SURFACE == m_surface)
 			{
-				BX_TRACE("Init error: Failed to create surface (error: 0x%x).", eglGetError() );
+				BGFX_EGL_INIT_ERROR("Failed to create surface (error: 0x%x).", eglGetError() );
 				goto error;
 			}
 
@@ -825,7 +835,7 @@ WL_EGL_IMPORT
 
 			if (EGL_NO_CONTEXT == m_context)
 			{
-				BX_TRACE("Init error: Failed to create context (error: 0x%x).", eglGetError() );
+				BGFX_EGL_INIT_ERROR("Failed to create context (error: 0x%x).", eglGetError() );
 				goto error;
 			}
 
@@ -835,7 +845,7 @@ WL_EGL_IMPORT
 
 			if (!success)
 			{
-				BX_TRACE("Init error: Failed to set context (error: 0x%x).", eglGetError() );
+				BGFX_EGL_INIT_ERROR("Failed to set context (error: 0x%x).", eglGetError() );
 				goto error;
 			}
 
@@ -850,7 +860,7 @@ WL_EGL_IMPORT
 
 			if (m_context != eglGetCurrentContext() )
 			{
-				BX_TRACE("Init error: Caller-provided EGL context must be current.");
+				BGFX_EGL_INIT_ERROR("Caller-provided EGL context must be current.");
 				goto error;
 			}
 
@@ -858,7 +868,7 @@ WL_EGL_IMPORT
 
 			if (EGL_NO_DISPLAY == m_display)
 			{
-				BX_TRACE("Init error: Caller-provided EGL context has no current display.");
+				BGFX_EGL_INIT_ERROR("Caller-provided EGL context has no current display.");
 				goto error;
 			}
 
@@ -871,7 +881,7 @@ WL_EGL_IMPORT
 
 				if (!ok)
 				{
-					BX_TRACE("Init error: Failed to bind OpenGL API (error: 0x%x).", eglGetError() );
+					BGFX_EGL_INIT_ERROR("Failed to bind OpenGL API (error: 0x%x).", eglGetError() );
 					goto error;
 				}
 			}
@@ -1352,7 +1362,7 @@ WL_EGL_IMPORT
 					if (!BX_IGNORE_C4127(_optional)                                      \
 					&&  NULL == _func)                                                   \
 					{                                                                    \
-						BX_TRACE("Init error: Failed to import %s.", #_import);          \
+						BGFX_EGL_INIT_ERROR("Failed to import %s.", #_import);          \
 						imported = false;                                                \
 					}                                                                    \
 				}                                                                        \
@@ -1367,7 +1377,7 @@ WL_EGL_IMPORT
 					if (!BX_IGNORE_C4127(_optional)                                      \
 					&&  NULL == _func)                                                   \
 					{                                                                    \
-						BX_TRACE("Init error: Failed to import %s.", #_import);          \
+						BGFX_EGL_INIT_ERROR("Failed to import %s.", #_import);          \
 						imported = false;                                                \
 					}                                                                    \
 				}                                                                        \
