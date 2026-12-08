@@ -765,8 +765,94 @@ WL_EGL_IMPORT
 
 			if (EGL_NO_SURFACE == m_surface)
 			{
-				BGFX_EGL_INIT_ERROR("Failed to create surface (error: 0x%x).", eglGetError() );
-				goto error;
+				const EGLint surfaceError = eglGetError();
+				BGFX_EGL_INIT_ERROR("Failed to create surface (error: 0x%x).", surfaceError);
+
+				/* VPINBALL/4kp: on the cabinets (Mali g24p0, a Wayland window) this call has answered
+				   EGL_BAD_MATCH about once in a few hundred launches of the same table with the same
+				   settings, and why is not known. In that library the answer has two sources for a call
+				   without attributes: a config without EGL_WINDOW_BIT, or a window format that cannot be
+				   built from the config's format and its YUV attributes. So say what the call was given,
+				   and make it again: the answer to the same inputs a moment later tells a passing state
+				   from a lasting one (and a launch whose second call succeeds goes on). */
+				if (!headless)
+				{
+					EGLint id = 0, rr = 0, gg = 0, bb = 0, aa = 0, depth = 0, stencil = 0, samples = 0;
+					EGLint surfaceType = 0, colorBufferType = 0, visual = 0, yuvCsc = 0, yuvRange = 0;
+					eglGetConfigAttrib(m_display, m_config, EGL_CONFIG_ID,         &id);
+					eglGetConfigAttrib(m_display, m_config, EGL_RED_SIZE,          &rr);
+					eglGetConfigAttrib(m_display, m_config, EGL_GREEN_SIZE,        &gg);
+					eglGetConfigAttrib(m_display, m_config, EGL_BLUE_SIZE,         &bb);
+					eglGetConfigAttrib(m_display, m_config, EGL_ALPHA_SIZE,        &aa);
+					eglGetConfigAttrib(m_display, m_config, EGL_DEPTH_SIZE,        &depth);
+					eglGetConfigAttrib(m_display, m_config, EGL_STENCIL_SIZE,      &stencil);
+					eglGetConfigAttrib(m_display, m_config, EGL_SAMPLES,           &samples);
+					eglGetConfigAttrib(m_display, m_config, EGL_SURFACE_TYPE,      &surfaceType);
+					eglGetConfigAttrib(m_display, m_config, EGL_COLOR_BUFFER_TYPE, &colorBufferType);
+					eglGetConfigAttrib(m_display, m_config, EGL_NATIVE_VISUAL_ID,  &visual);
+					eglGetConfigAttrib(m_display, m_config, 0x330A /* EGL_YUV_CSC_STANDARD_EXT */, &yuvCsc);
+					eglGetConfigAttrib(m_display, m_config, 0x3317 /* EGL_YUV_DEPTH_RANGE_EXT */,  &yuvRange);
+					BGFX_EGL_INIT_ERROR("the surface call had config %d (%d/%d/%d/%d depth %d stencil %d samples %d, surface type 0x%x, color buffer 0x%x, visual 0x%x, YUV CSC 0x%x range 0x%x), window 0x%zx on native 0x%zx, %ux%u, sRGB %d, display 0x%zx, EGL %s"
+						, id, rr, gg, bb, aa, depth, stencil, samples, surfaceType, colorBufferType, visual, yuvCsc, yuvRange
+						, size_t(uintptr_t(nwh) ), size_t(uintptr_t(m_nwh) ), _swapChain.width, _swapChain.height, int(m_colorspaceSupport && m_srgb)
+						, size_t(uintptr_t(m_display) ), NULL != version ? version : "?"
+						);
+
+#	if BX_PLATFORM_LINUX
+					if (NULL != version
+					&&  !bx::strFind(version, "g24p0-00eac0").isEmpty() )
+					{
+						// In this one release of the library an EGLConfig is the address of its own record: the words
+						// the two tests read (surface type at +116, the window format's fourcc behind +192).
+						const uint32_t* cfgWords = (const uint32_t*)m_config;
+						const uint32_t* fmtWords = *(const uint32_t* const*)( (const uint8_t*)m_config + 192);
+						BGFX_EGL_INIT_ERROR("config record: +88 %x %x, +108 %x %x %x, format 0x%zx: %x %x %x %x %x %x %x %x"
+							, cfgWords[22], cfgWords[23], cfgWords[27], cfgWords[28], cfgWords[29]
+							, size_t(uintptr_t(fmtWords) )
+							, NULL != fmtWords ? fmtWords[0] : 0, NULL != fmtWords ? fmtWords[1] : 0
+							, NULL != fmtWords ? fmtWords[2] : 0, NULL != fmtWords ? fmtWords[3] : 0
+							, NULL != fmtWords ? fmtWords[4] : 0, NULL != fmtWords ? fmtWords[5] : 0
+							, NULL != fmtWords ? fmtWords[6] : 0, NULL != fmtWords ? fmtWords[7] : 0
+							);
+					}
+#	endif // BX_PLATFORM_LINUX
+
+					// First the very same call, then twice with a new window, 20 and 100 ms later.
+					for (uint32_t attempt = 1; attempt <= 3 && EGL_NO_SURFACE == m_surface; ++attempt)
+					{
+						if (attempt > 1)
+						{
+							bx::sleep(attempt == 2 ? 20 : 100);
+
+#	if BX_PLATFORM_LINUX
+							if (NULL != m_eglWindow)
+							{
+								wl_egl_window_destroy(m_eglWindow);
+								m_eglWindow = wl_egl_window_create(
+									  (wl_surface*)m_nwh
+									, _swapChain.width
+									, _swapChain.height
+									);
+								nwh = (EGLNativeWindowType) m_eglWindow;
+							}
+#	endif // BX_PLATFORM_LINUX
+						}
+
+						m_surface = createWindowSurface(m_display, m_config, nwh, m_colorspaceSupport, m_srgb);
+						const EGLint retryError = EGL_NO_SURFACE == m_surface ? eglGetError() : EGL_SUCCESS;
+						BGFX_EGL_INIT_ERROR("surface call again, attempt %u (%s): %s (error: 0x%x)."
+							, attempt
+							, attempt == 1 ? "the same window" : "a new window"
+							, EGL_NO_SURFACE == m_surface ? "failed" : "made"
+							, retryError
+							);
+					}
+				}
+
+				if (EGL_NO_SURFACE == m_surface)
+				{
+					goto error;
+				}
 			}
 
 			errorState = ErrorState::CreatedSurface;
