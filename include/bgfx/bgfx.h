@@ -826,7 +826,15 @@ namespace bgfx
 		                                        ///  swap chain width, height and sample count. When invalid, bgfx creates and
 		                                        ///  owns a depth surface per `formatDepthStencil`. A texture supplied here is
 		                                        ///  never destroyed by bgfx, and may be shared by several same-size swap chains.
-		uint8_t numBackBuffers;                 //!< Number of back buffers.
+		uint8_t numBackBuffers;                 //!< Number of back buffers. May differ per window: ancillary windows (see
+		                                        ///  `bgfx::createFrameBuffer`, `bgfx::updateSwapChain`) can use a different count
+		                                        ///  than the main window, e.g. a higher one to avoid blocking presents. 0 inherits
+		                                        ///  the main window's value. The value is clamped to [2, `BGFX_CONFIG_MAX_BACK_BUFFERS`]
+		                                        ///  (4 by default, raise it at compile time for more). Honored by the D3D12 backend,
+		                                        ///  both at creation and on `bgfx::updateSwapChain`; currently ignored by the other
+		                                        ///  backends (Vulkan honors it at creation only). Note that on D3D the maximum frame
+		                                        ///  latency of non-waitable swap chains is device-global, so a higher count deepens
+		                                        ///  the flip queue but does not by itself decouple present throttling.
 		uint8_t maxFrameLatency;                //!< Maximum frame latency.
 	};
 

@@ -3841,6 +3841,7 @@ namespace bgfx { namespace d3d12
 					;
 				m_scd.format = s_textureFormat[_swapChain.formatColor].m_fmt;
 				m_scd.colorSpace = getColorSpace(_swapChain);
+				m_scd.bufferCount = bx::clamp<uint8_t>(_swapChain.numBackBuffers, 2, BGFX_CONFIG_MAX_BACK_BUFFERS);
 
 				preReset();
 
@@ -9556,6 +9557,7 @@ namespace bgfx { namespace d3d12
 		scd.height     = m_desc.height;
 		scd.nwh        = m_desc.nwh;
 		scd.ndt        = m_desc.ndt;
+		scd.bufferCount = bx::clamp<uint8_t>(m_desc.numBackBuffers, 2, BGFX_CONFIG_MAX_BACK_BUFFERS);
 		scd.sampleDesc = s_msaa[(m_desc.flags&BGFX_SWAP_CHAIN_MSAA_MASK)>>BGFX_SWAP_CHAIN_MSAA_SHIFT];
 		scd.colorSpace = getColorSpace(m_desc);
 		scd.alphaMode  = (m_desc.flags & BGFX_SWAP_CHAIN_TRANSPARENT_BACKBUFFER)
@@ -9622,7 +9624,12 @@ namespace bgfx { namespace d3d12
 		}
 
 #if BX_PLATFORM_WINDOWS
-		if ( (m_desc.flags & BGFX_SWAP_CHAIN_TRANSPARENT_BACKBUFFER) != (_desc.flags & BGFX_SWAP_CHAIN_TRANSPARENT_BACKBUFFER) )
+		// A different back buffer count or transparency can't be applied in place:
+		// recreate the swap chain. The count in particular would also change how
+		// many back buffers destroySwapChainViews releases, which ResizeBuffers
+		// can't tolerate being off in either direction.
+		if ( (m_desc.flags & BGFX_SWAP_CHAIN_TRANSPARENT_BACKBUFFER) != (_desc.flags & BGFX_SWAP_CHAIN_TRANSPARENT_BACKBUFFER)
+		||   m_desc.numBackBuffers != _desc.numBackBuffers )
 		{
 			s_renderD3D12->finishAll(true);
 
