@@ -1889,10 +1889,19 @@ namespace bgfx
 
 			if (isValid(view.m_fbh) )
 			{
+				// This runs on the render thread (RendererContext::submit) and reads the API thread's
+				// records. A frame buffer created while the frame before it is being sorted may take
+				// the handle a view of that frame still names: createFrameBuffer fills the record's
+				// attachments with 0xff before it sets them, and a handle read in between is invalid.
+				// Since the texture table is allocated in blocks (#4024) index 0xffff is not a wrong
+				// entry but a pointer taken from beyond the block list: a segmentation fault (an
+				// application that makes and destroys a frame buffer for every update of a 30 fps
+				// video texture met it in 31 s). The handle is read once and checked.
 				const FrameBufferRef& fbr = s_ctx->m_frameBufferRef[view.m_fbh.idx];
-				const BackbufferRatio::Enum bbRatio = fbr.m_window
+				const TextureHandle th = fbr.un.m_th[0];
+				const BackbufferRatio::Enum bbRatio = fbr.m_window || !isValid(th)
 					? BackbufferRatio::Count
-					: BackbufferRatio::Enum(s_ctx->m_textureRef[fbr.un.m_th[0].idx].m_bbRatio)
+					: BackbufferRatio::Enum(s_ctx->m_textureRef[th.idx].m_bbRatio)
 					;
 
 				if (BackbufferRatio::Count != bbRatio)
